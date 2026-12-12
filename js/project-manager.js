@@ -363,6 +363,10 @@ class ProjectManager {
             }
         };
 
+        if (this._loadAnimationIntervalId !== null) {
+            clearInterval(this._loadAnimationIntervalId);
+        }
+
         this._loadAnimationIntervalId = setInterval(changeText, 2000);
     }
 

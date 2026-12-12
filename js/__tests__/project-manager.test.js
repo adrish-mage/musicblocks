@@ -266,6 +266,15 @@ describe("doLoadAnimation", () => {
         jest.advanceTimersByTime(2000);
         expect(messageText.textContent).toMatch(/\.\.\.$/);
     });
+
+    it("keeps a single interval running when called twice", () => {
+        const pm = new ProjectManager(makeActivity());
+        pm.doLoadAnimation();
+        pm.doLoadAnimation();
+        expect(jest.getTimerCount()).toBe(1);
+        pm.stopLoadAnimation();
+        expect(jest.getTimerCount()).toBe(0);
+    });
 });
 
 describe("stopLoadAnimation", () => {
@@ -3611,6 +3620,42 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.errorMsg).not.toHaveBeenCalled();
     });
 
+    it("change handler imports a tune that contains only rests", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nz4|";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const restOnly = {
+            lines: [{ staff: [{ voices: [[{ el_type: "note", rest: { type: "rest" } }]] }] }]
+        };
+        global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "rests.abc" }];
+        handlers.change();
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(restOnly);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
     it("change handler reports rejected ABCJS loading and restores state", async () => {
         origFileReader = global.FileReader;
         const readers = [];
@@ -4334,6 +4379,46 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         expect(activity.parseABC).toHaveBeenCalledTimes(1);
         expect(activity.parseABC).toHaveBeenCalledWith(playable);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it("drop handler imports a tune that contains only rests", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "X:1\nK:C\nz4|";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+        global.ensureABCJS.mockResolvedValueOnce(undefined);
+        const restOnly = {
+            lines: [{ staff: [{ voices: [[{ el_type: "note", rest: { type: "rest" } }]] }] }]
+        };
+        global.ABCJS.parseOnly.mockReturnValueOnce([restOnly]);
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "rests.abc" }] }
+        });
+        await readers[2].promise;
+
+        expect(activity.parseABC).toHaveBeenCalledTimes(1);
+        expect(activity.parseABC).toHaveBeenCalledWith(restOnly);
         expect(activity.errorMsg).not.toHaveBeenCalled();
     });
 
